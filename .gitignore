@@ -1,2 +1,8 @@
-node_modules/
-.envgit status
+node_modules
+.envnode -v
+
+coverage
+.DS_Store
+npm-debug.log*
+dist
+.tmp
