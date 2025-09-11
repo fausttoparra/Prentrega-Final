@@ -11,35 +11,52 @@ const userRepo = new UserRepository();
 
 export const ensureMyCart = async (req, res) => {
   try {
+    if (!req.user?._id) {
+      return res.status(401).json({ status: "error", error: "No autenticado" });
+    }
+
     if (req.user.cart) {
       const cart = await cartRepo.getById(req.user.cart);
       return res.json({ status: "success", payload: cart });
     }
+
     const cart = await cartRepo.create();
     await userRepo.setCart(req.user._id, cart._id);
-    res.status(201).json({ status: "success", payload: cart });
+    return res.status(201).json({ status: "success", payload: cart });
   } catch (e) {
-    res.status(500).json({ status: "error", error: e.message });
+    return res.status(500).json({ status: "error", error: e.message });
   }
 };
 
 export const getCart = async (req, res) => {
-  const cart = await cartRepo.getById(req.params.cid);
-  if (!cart) return res.status(404).json({ status: "error", error: "No encontrado" });
-  res.json({ status: "success", payload: cart });
+  try {
+    const cart = await cartRepo.getById(req.params.cid);
+    if (!cart) {
+      return res.status(404).json({ status: "error", error: "No encontrado" });
+    }
+    return res.json({ status: "success", payload: cart });
+  } catch (e) {
+    return res.status(500).json({ status: "error", error: e.message });
+  }
 };
 
 export const addProductToCart = async (req, res) => {
   try {
     const { cid, pid } = req.params;
-    const { quantity = 1 } = req.body;
-    const p = await productRepo.getById(pid);
-    if (!p) return res.status(404).json({ status: "error", error: "Producto inexistente" });
+    let { quantity = 1 } = req.body;
 
-    const cart = await cartRepo.addItem(cid, pid, Number(quantity));
-    res.json({ status: "success", payload: cart });
+    quantity = Number(quantity);
+    if (!Number.isFinite(quantity) || quantity <= 0) quantity = 1;
+
+    const product = await productRepo.getById(pid);
+    if (!product) {
+      return res.status(404).json({ status: "error", error: "Producto inexistente" });
+    }
+
+    const cart = await cartRepo.addItem(cid, pid, quantity);
+    return res.json({ status: "success", payload: cart });
   } catch (e) {
-    res.status(500).json({ status: "error", error: e.message });
+    return res.status(500).json({ status: "error", error: e.message });
   }
 };
 
@@ -47,26 +64,31 @@ export const removeProductFromCart = async (req, res) => {
   try {
     const { cid, pid } = req.params;
     const cart = await cartRepo.removeItem(cid, pid);
-    res.json({ status: "success", payload: cart });
+    return res.json({ status: "success", payload: cart });
   } catch (e) {
-    res.status(500).json({ status: "error", error: e.message });
+    return res.status(500).json({ status: "error", error: e.message });
   }
 };
 
 export const purchaseCart = async (req, res) => {
   try {
-    const cid = req.params.cid;
+    const { cid } = req.params;
+
     const cart = await cartRepo.getById(cid);
-    if (!cart) return res.status(404).json({ status: "error", error: "Carrito no encontrado" });
+    if (!cart) {
+      return res.status(404).json({ status: "error", error: "Carrito no encontrado" });
+    }
 
     const purchased = [];
     const failures = [];
 
     for (const it of cart.items) {
-      const qty = it.quantity;
+      const qty = Number(it.quantity) || 0;
+      if (qty <= 0) continue;
+
       const updated = await productRepo.decStockIfAvailable(it.product._id, qty);
       if (updated) {
-        const unitPrice = updated.price;
+        const unitPrice = Number(updated.price) || 0;
         purchased.push({
           product: it.product._id,
           quantity: qty,
@@ -85,22 +107,28 @@ export const purchaseCart = async (req, res) => {
       ticket = await ticketRepo.create({
         code: uuidv4(),
         amount: total,
-        purchaser: req.user.email,
+        purchaser: req.user?.email || "unknown",
         items: purchased,
       });
     }
 
+    // Dejar en el carrito solo los ítems que fallaron
     const remainingItems = cart.items
-      .filter(i => failures.find(f => f.product === i.product._id.toString()))
+      .filter(i => failures.some(f => f.product === i.product._id.toString()))
       .map(i => ({ product: i.product._id, quantity: i.quantity }));
 
     await cartRepo.setItems(cid, remainingItems);
 
-    res.json({
+    return res.json({
       status: "success",
-      payload: { ticket, purchasedCount: purchased.length, notProcessed: failures, remainingItems },
+      payload: {
+        ticket,
+        purchasedCount: purchased.length,
+        notProcessed: failures,
+        remainingItems,
+      },
     });
   } catch (e) {
-    res.status(500).json({ status: "error", error: e.message });
+    return res.status(500).json({ status: "error", error: e.message });
   }
 };

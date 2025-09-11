@@ -12,8 +12,6 @@ const router = Router();
 
 router.get("/", listProducts);
 router.get("/:pid", getProduct);
-
-// Solo ADMIN puede crear/editar/borrar
 router.post("/", requireAuth, authorizeRoles("admin"), createProduct);
 router.put("/:pid", requireAuth, authorizeRoles("admin"), updateProduct);
 router.delete("/:pid", requireAuth, authorizeRoles("admin"), deleteProduct);

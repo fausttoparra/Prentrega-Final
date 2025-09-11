@@ -1,12 +1,31 @@
-import mongoose from 'mongoose';
+import mongoose from "mongoose";
 
-const resetTokenSchema = new mongoose.Schema(
+const collection = "resetTokens";
+
+const ResetTokenSchema = new mongoose.Schema(
   {
-    userId:    { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
-    tokenHash: { type: String, required: true, unique: true },
-    expiresAt: { type: Date, required: true, index: true },
+    userId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+      index: true,
+    },
+    tokenHash: {
+      type: String,
+      required: true,
+      unique: true,
+    },
+    expiresAt: {
+      type: Date,
+      required: true,
+      index: true,
+    },
   },
   { timestamps: true }
 );
 
-export const ResetTokenModel = mongoose.model('ResetToken', resetTokenSchema);
+// Elimina automáticamente tokens expirados (TTL index en Mongo)
+ResetTokenSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+
+export const ResetTokenModel = mongoose.model(collection, ResetTokenSchema);
+export default ResetTokenModel;
